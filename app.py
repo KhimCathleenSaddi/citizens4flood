@@ -307,6 +307,430 @@ def generate_aoi_square(lat, lon, extent):
         **coordinates
     }
 
+def get_sentinel2_image(
+    aoi_geometry,
+    start_date,
+    end_date,
+    cloud_cover
+):
+
+    """
+    Retrieve Sentinel-2 Level-2A imagery from Earth Engine.
+    """
+
+    collection = (
+        ee.ImageCollection("COPERNICUS/S2_SR_HARMONIZED")
+        .filterBounds(aoi_geometry)
+        .filterDate(
+            str(start_date),
+            str(end_date + timedelta(days=1))
+        )
+        .filter(
+            ee.Filter.lte(
+                "CLOUDY_PIXEL_PERCENTAGE",
+                cloud_cover
+            )
+        )
+    )
+
+    # Check imagery availability
+    image_count = collection.size().getInfo()
+
+    if image_count == 0:
+        return None, 0
+
+    # Mask cloud and shadow pixels using SCL
+    def mask_clouds(image):
+
+        scl = image.select("SCL")
+
+        mask = (
+            scl.neq(3)   # Cloud shadow
+            .And(scl.neq(8))   # Medium probability cloud
+            .And(scl.neq(9))   # High probability cloud
+            .And(scl.neq(10))  # Cirrus
+            .And(scl.neq(11))  # Snow / ice
+        )
+
+        return image.updateMask(mask)
+
+    collection = collection.map(mask_clouds)
+
+    # Median composite of available observations
+    image = collection.median().clip(aoi_geometry)
+
+    return image, image_count
+
+def render_other_investigation():
+
+    st.header("🔎 Other Investigations")
+
+    st.write("Let's start the investigation")
+
+    # ==============================================
+    # SECTION 1: AREA OF INTEREST
+    # ==============================================
+
+    st.divider()
+
+    st.subheader("1. Area of Interest")
+
+    st.write(
+        "Define the center coordinates and the extent "
+        "of your investigation area."
+    )
+
+    col1, col2 = st.columns(2)
+
+    with col1:
+
+        latitude = st.number_input(
+            "Center latitude",
+            min_value=-90.0,
+            max_value=90.0,
+            value=14.5995,
+            format="%.6f",
+            key="other_latitude"
+        )
+
+    with col2:
+
+        longitude = st.number_input(
+            "Center longitude",
+            min_value=-180.0,
+            max_value=180.0,
+            value=120.9842,
+            format="%.6f",
+            key="other_longitude"
+        )
+
+    extent = st.number_input(
+        "Extent from center (meters)",
+        min_value=10.0,
+        max_value=100000.0,
+        value=500.0,
+        step=100.0,
+        key="other_extent"
+    )
+
+    # Save center and extent
+    st.session_state["AOI_cen"] = {
+        "lat": latitude,
+        "lon": longitude
+    }
+
+    st.session_state["AOI_extent"] = extent
+
+    # Generate AOI
+    aoi_data = generate_aoi_square(
+        latitude,
+        longitude,
+        extent
+    )
+
+    # Save corner coordinates in session state
+    for point in [
+        "AOI_p1",
+        "AOI_p2",
+        "AOI_p3",
+        "AOI_p4"
+    \]:
+
+        st.session_state[point] = aoi_data[point]
+
+    # Create coordinate table
+    coordinate_rows = []
+
+    for point in [
+        "AOI_p1",
+        "AOI_p2",
+        "AOI_p3",
+        "AOI_p4"
+    \]:
+
+        coordinate_rows.append({
+            "Point": point,
+            "Latitude": aoi_data[point]["lat"],
+            "Longitude": aoi_data[point]["lon"]
+        })
+
+    coordinates_df = pd.DataFrame(coordinate_rows)
+
+    st.success("AOI successfully generated.")
+
+    st.write("**AOI corner coordinates**")
+
+    st.dataframe(
+        coordinates_df,
+        use_container_width=True,
+        hide_index=True
+    )
+
+    st.caption(
+        f"Square dimensions: {extent * 2:.0f} m × "
+        f"{extent * 2:.0f} m"
+    )
+
+    # Create polygon coordinates
+    polygon_coordinates = [
+        [
+            aoi_data[point]["lon"],
+            aoi_data[point]["lat"]
+        ]
+        for point in [
+            "AOI_p1",
+            "AOI_p2",
+            "AOI_p3",
+            "AOI_p4"
+        ]
+    ]
+
+    # Close polygon
+    polygon_coordinates.append(
+        polygon_coordinates[0]
+    )
+
+    # Create Earth Engine geometry
+    aoi_geometry = ee.Geometry.Polygon(
+        [polygon_coordinates],
+        geodesic=False
+    )
+
+    # ==============================================
+    # SECTION 2: SATELLITE DATA VIEWER
+    # ==============================================
+
+    st.divider()
+
+    st.subheader("2. Satellite Data Viewer")
+
+    st.write(
+        "Explore Copernicus Sentinel-2 Level-2A "
+        "satellite imagery for your selected AOI."
+    )
+
+    st.caption(
+        "Satellite source: Sentinel-2A / Sentinel-2B "
+        "Level-2A Surface Reflectance"
+    )
+
+    # Date inputs
+    col1, col2 = st.columns(2)
+
+    with col1:
+
+        start_date = st.date_input(
+            "Start date",
+            value=date.today() - timedelta(days=60),
+            key="other_satellite_start"
+        )
+
+    with col2:
+
+        end_date = st.date_input(
+            "End date",
+            value=date.today(),
+            key="other_satellite_end"
+        )
+
+    # Cloud cover
+    cloud_cover = st.slider(
+        "Maximum scene cloud cover (%)",
+        min_value=0,
+        max_value=100,
+        value=20,
+        step=5
+    )
+
+    # Layer selection
+    selected_layers = st.multiselect(
+        "Select satellite layers",
+        options=["RGB", "NDVI"],
+        default=["RGB"],
+        help="Select one or multiple satellite products."
+    )
+
+    st.caption(
+        "RGB: natural color imagery | "
+        "NDVI: vegetation index"
+    )
+
+    # ==============================================
+    # MAP GENERATION
+    # ==============================================
+
+    if st.button(
+        "Load satellite data",
+        type="primary"
+    ):
+
+        if start_date > end_date:
+
+            st.error(
+                "Start date must be earlier than or equal to end date."
+            )
+
+            return
+
+        if not selected_layers:
+
+            st.warning(
+                "Please select at least one satellite layer."
+            )
+
+            return
+
+        with st.spinner(
+            "Retrieving Sentinel-2 imagery from Google Earth Engine..."
+        ):
+
+            try:
+
+                image, image_count = get_sentinel2_image(
+                    aoi_geometry,
+                    start_date,
+                    end_date,
+                    cloud_cover
+                )
+
+                if image is None:
+
+                    st.warning(
+                        "No Sentinel-2 images found for the "
+                        "selected period and cloud cover."
+                    )
+
+                    return
+
+                st.success(
+                    f"Satellite imagery loaded successfully. "
+                    f"Images used: {image_count}"
+                )
+
+                # Create map
+                map_view = folium.Map(
+                    location=[latitude, longitude],
+                    zoom_start=15,
+                    tiles="OpenStreetMap"
+                )
+
+                # -----------------------------------
+                # RGB Layer
+                # -----------------------------------
+
+                if "RGB" in selected_layers:
+
+                    rgb_vis = {
+                        "bands": ["B4", "B3", "B2"],
+                        "min": 0,
+                        "max": 3000,
+                        "gamma": 1.2
+                    }
+
+                    rgb_map = image.getMapId(rgb_vis)
+
+                    folium.TileLayer(
+                        tiles=rgb_map["tile_fetcher"].url_format,
+                        attr="Google Earth Engine / Copernicus",
+                        name="Sentinel-2 RGB",
+                        overlay=True,
+                        control=True,
+                        show=True
+                    ).add_to(map_view)
+
+                # -----------------------------------
+                # NDVI Layer
+                # -----------------------------------
+
+                if "NDVI" in selected_layers:
+
+                    ndvi = image.normalizedDifference(
+                        ["B8", "B4"]
+                    ).rename("NDVI")
+
+                    ndvi_vis = {
+                        "min": -1,
+                        "max": 1,
+                        "palette": [
+                            "blue",
+                            "white",
+                            "yellow",
+                            "green",
+                            "darkgreen"
+                        ]
+                    }
+
+                    ndvi_map = ndvi.getMapId(ndvi_vis)
+
+                    folium.TileLayer(
+                        tiles=ndvi_map["tile_fetcher"].url_format,
+                        attr="Google Earth Engine / Copernicus",
+                        name="Sentinel-2 NDVI",
+                        overlay=True,
+                        control=True,
+                        show=("RGB" not in selected_layers)
+                    ).add_to(map_view)
+
+                # -----------------------------------
+                # AOI boundary
+                # -----------------------------------
+
+                polygon_latlon = [
+                    [
+                        aoi_data[point]["lat"],
+                        aoi_data[point]["lon"]
+                    ]
+                    for point in [
+                        "AOI_p1",
+                        "AOI_p2",
+                        "AOI_p3",
+                        "AOI_p4"
+                    ]
+                ]
+
+                folium.Polygon(
+                    locations=polygon_latlon,
+                    color="red",
+                    weight=3,
+                    fill=False,
+                    tooltip="Area of Interest"
+                ).add_to(map_view)
+
+                # AOI center marker
+                folium.CircleMarker(
+                    location=[latitude, longitude],
+                    radius=5,
+                    color="red",
+                    fill=True,
+                    fill_color="red",
+                    tooltip="AOI Center"
+                ).add_to(map_view)
+
+                # Zoom to AOI
+                map_view.fit_bounds(polygon_latlon)
+
+                # Layer control
+                folium.LayerControl(
+                    collapsed=False
+                ).add_to(map_view)
+
+                # Display map
+                st.subheader("Satellite imagery")
+
+                folium_static(
+                    map_view,
+                    width=1000,
+                    height=600
+                )
+
+            except Exception as error:
+
+                st.error(
+                    f"Satellite query failed: {error}"
+                )
+
+
+
 
 
 def main() -> None:
@@ -405,6 +829,9 @@ def main() -> None:
         st.header("🔎 Other Investigations")
 
         st.write("Let's start the investigation")
+        
+        render_other_investigation()
+
 
 
 if __name__ == "__main__":
