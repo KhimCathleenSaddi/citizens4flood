@@ -558,6 +558,68 @@ def render_other_investigation():
     # ==============================================
     # MAP GENERATION
     # ==============================================
+    
+    # ==============================================
+    # SATELLITE PREVIEW TEST
+    # ==============================================
+
+    if st.button("Test satellite preview"):
+
+        if start_date > end_date:
+
+            st.error("Invalid date range.")
+
+        else:
+
+            with st.spinner(
+                "Preparing satellite preview..."
+            ):
+
+                try:
+
+                    image, image_count = get_sentinel2_image(
+                        aoi_geometry,
+                        start_date,
+                        end_date,
+                        cloud_cover
+                    )
+
+                    if image is None:
+
+                        st.warning(
+                            "No Sentinel-2 imagery available."
+                        )
+
+                    else:
+
+                        st.success(
+                            f"Found {image_count} Sentinel-2 images."
+                        )
+
+                        satellite_layers = (
+                            prepare_satellite_visualization(image)
+                        )
+
+                        rgb = satellite_layers["RGB"]
+
+                        st.info(
+                            "RGB image and visualization "
+                            "parameters prepared."
+                        )
+
+                        display_satellite_preview(
+                            rgb["image"],
+                            rgb["vis"],
+                            aoi_geometry
+                        )
+
+                except Exception as error:
+
+                    st.error(
+                        f"Satellite preparation failed: {error}"
+                    )
+
+    
 
     if st.button(
         "Load satellite data",
@@ -728,6 +790,92 @@ def render_other_investigation():
                 st.error(
                     f"Satellite query failed: {error}"
                 )
+
+def prepare_satellite_visualization(image):
+
+    """
+    Prepare Sentinel-2 RGB and NDVI visualizations.
+    """
+
+    # True-color Sentinel-2 bands
+    rgb_vis = {
+        "bands": ["B4", "B3", "B2"],
+        "min": 0,
+        "max": 3000,
+        "gamma": 1.2
+    }
+
+    # Prepare RGB image
+    rgb_image = image.select(
+        ["B4", "B3", "B2"]
+    )
+
+    # Calculate NDVI
+    ndvi_image = image.normalizedDifference(
+        ["B8", "B4"]
+    ).rename("NDVI")
+
+    # NDVI visualization parameters
+    ndvi_vis = {
+        "min": -1,
+        "max": 1,
+        "palette": [
+            "blue",
+            "white",
+            "yellow",
+            "green",
+            "darkgreen"
+        ]
+    }
+
+    return {
+        "RGB": {
+            "image": rgb_image,
+            "vis": rgb_vis
+        },
+        "NDVI": {
+            "image": ndvi_image,
+            "vis": ndvi_vis
+        }
+    }
+
+def display_satellite_preview(
+    image,
+    visualization,
+    aoi_geometry
+):
+
+    """
+    Display an Earth Engine satellite preview
+    in Streamlit.
+    """
+
+    try:
+
+        preview_url = image.getThumbURL({
+            **visualization,
+            "region": aoi_geometry,
+            "dimensions": 800,
+            "format": "png"
+        })
+
+        st.image(
+            preview_url,
+            caption="Satellite imagery preview",
+            use_container_width=True
+        )
+
+        return True
+
+    except Exception as error:
+
+        st.error(
+            f"Satellite preview failed: {error}"
+        )
+
+        return False
+
+
 
 
 
