@@ -1,3 +1,6 @@
 earthengine-api>=1.0.0
 pandas>=2.0.0
 streamlit>=1.35.0
+folium
+streamlit-folium
+pyproj
