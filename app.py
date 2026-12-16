@@ -400,7 +400,9 @@ def calculate_satellite_indices(image):
         "NDTI": ndti,
         "NDCI": ndci
     }
-        selected_layers = st.multiselect(
+
+    # Layer selection
+    selected_layers = st.multiselect(
         "Select satellite layers",
         options=[
             "RGB",
@@ -408,7 +410,9 @@ def calculate_satellite_indices(image):
             "NDWI",
             "MNDWI",
             "NDTI",
-            "NDCI"
+            "NDCI",
+            "CHL",
+            "SST"
         ],
         default=["RGB"],
         help="Select multiple layers for visual comparison."
