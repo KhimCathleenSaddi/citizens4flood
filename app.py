@@ -531,7 +531,7 @@ def render_other_investigation():
             "Center latitude",
             min_value=-90.0,
             max_value=90.0,
-            value=14.5995,
+            value=12.437675, 
             format="%.6f",
             key="other_latitude"
         )
@@ -542,7 +542,7 @@ def render_other_investigation():
             "Center longitude",
             min_value=-180.0,
             max_value=180.0,
-            value=120.9842,
+            value=122.580480,
             format="%.6f",
             key="other_longitude"
         )
@@ -551,8 +551,8 @@ def render_other_investigation():
         "Extent from center (meters)",
         min_value=10.0,
         max_value=100000.0,
-        value=500.0,
-        step=100.0,
+        value=1000.0,
+        step=1000.0,
         key="other_extent"
     )
 
