@@ -1,8 +1,12 @@
-from datetime import date, timedelta
-from pathlib import Path
-
+import ee
+import folium
 import pandas as pd
 import streamlit as st
+
+from datetime import date, timedelta
+from pathlib import Path
+from pyproj import CRS, Transformer
+from streamlit_folium import folium_static
 
 from gee_auth import init_ee
 from gee_workflow import (
@@ -234,6 +238,75 @@ def render_survey() -> None:
                 "Responses are stored in the app's local SQLite database. "
                 "For a multi-instance or ephemeral deployment, configure shared persistent storage."
             )
+
+
+def generate_aoi_square(lat, lon, extent):
+
+    """
+    Generate a square AOI around a center coordinate.
+
+    Parameters
+    ----------
+    lat : float
+        Center latitude in decimal degrees.
+
+    lon : float
+        Center longitude in decimal degrees.
+
+    extent : float
+        Distance from center to each square side in meters.
+
+    Returns
+    -------
+    dict
+        AOI center, extent, and four corner coordinates.
+    """
+
+    # Define geographic coordinate system
+    wgs84 = CRS.from_epsg(4326)
+
+    # Define local projection centered on AOI
+    local_crs = CRS.from_proj4(
+        f"+proj=aeqd +lat_0={lat} +lon_0={lon} "
+        "+datum=WGS84 +units=m +no_defs"
+    )
+
+    # Convert local meter coordinates back to longitude/latitude
+    transformer = Transformer.from_crs(
+        local_crs,
+        wgs84,
+        always_xy=True
+    )
+
+    # Square points in local projected coordinates
+    local_points = {
+        "AOI_p1": (-extent, extent),   # Upper left
+        "AOI_p2": (extent, extent),    # Upper right
+        "AOI_p3": (extent, -extent),   # Lower right
+        "AOI_p4": (-extent, -extent)   # Lower left
+    }
+
+    # Transform coordinates to WGS84
+    coordinates = {}
+
+    for point_name, (x, y) in local_points.items():
+
+        longitude, latitude = transformer.transform(x, y)
+
+        coordinates[point_name] = {
+            "lat": latitude,
+            "lon": longitude
+        }
+
+    return {
+        "AOI_cen": {
+            "lat": lat,
+            "lon": lon
+        },
+        "AOI_extent": extent,
+        **coordinates
+    }
+
 
 
 def main() -> None:
