@@ -434,7 +434,7 @@ def render_other_investigation():
         "AOI_p2",
         "AOI_p3",
         "AOI_p4"
-    \]:
+    ]:
 
         st.session_state[point] = aoi_data[point]
 
@@ -446,7 +446,7 @@ def render_other_investigation():
         "AOI_p2",
         "AOI_p3",
         "AOI_p4"
-    \]:
+    ]:
 
         coordinate_rows.append({
             "Point": point,
