@@ -311,7 +311,7 @@ def generate_aoi_square(lat, lon, extent):
 
 def main() -> None:
     st.set_page_config(
-        page_title="River Plastic Detection",
+        page_title="Citizen Science Environmental Investigation",
         page_icon="🌧️",
         layout="wide"
     )
@@ -349,11 +349,11 @@ def main() -> None:
     # Main application
     # -----------------------------------
 
-    st.title("River Plastic Detection")
+    st.title("Citizen Science Environmental Investigation")
 
     st.write(
         "Explore environmental conditions and investigate "
-        "different processes affecting river systems."
+        "different processes affecting water systems."
     )
 
     st.divider()
