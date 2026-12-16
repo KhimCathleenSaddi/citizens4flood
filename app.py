@@ -766,27 +766,26 @@ def render_other_investigation():
                     tiles="OpenStreetMap"
                 )
 
-                    
                 # -----------------------------------
                 # SENTINEL Bands and Indices
                 # -----------------------------------
                     
-                    satellite_indices = calculate_satellite_indices(image)
+                satellite_indices = calculate_satellite_indices(image)
                     
-                    for layer_name in selected_layers:
-                        if layer_name not in satellite_indices:
-                            continue
-                            layer_image = satellite_indices[layer_name]
-                            visualization = SATELLITE_VIS[layer_name]
-                            map_id = layer_image.getMapId(visualization)
-                            folium.TileLayer(
-                                tiles=map_id["tile_fetcher"].url_format,
-                                attr="Google Earth Engine",
-                                name=layer_name,
-                                overlay=True,
-                                control=True,
-                                show=(layer_name == selected_layers[0])
-                            ).add_to(map_view)
+                for layer_name in selected_layers:
+                    if layer_name not in satellite_indices:
+                        continue
+                        layer_image = satellite_indices[layer_name]
+                        visualization = SATELLITE_VIS[layer_name]
+                        map_id = layer_image.getMapId(visualization)
+                        folium.TileLayer(
+                            tiles=map_id["tile_fetcher"].url_format,
+                            attr="Google Earth Engine",
+                            name=layer_name,
+                            overlay=True,
+                            control=True,
+                            show=(layer_name == selected_layers[0])
+                        ).add_to(map_view)
 
                 # -----------------------------------
                 # AOI boundary
