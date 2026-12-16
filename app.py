@@ -401,22 +401,106 @@ def calculate_satellite_indices(image):
         "NDCI": ndci
     }
 
-    # Layer selection
-    selected_layers = st.multiselect(
-        "Select satellite layers",
-        options=[
-            "RGB",
-            "NDVI",
-            "NDWI",
-            "MNDWI",
-            "NDTI",
-            "NDCI",
-            "CHL",
-            "SST"
-        ],
-        default=["RGB"],
-        help="Select multiple layers for visual comparison."
+def get_landsat_lst(
+    aoi_geometry,
+    start_date,
+    end_date
+):
+
+    """
+    Retrieve Landsat 8/9 land surface temperature.
+    Output temperature in Celsius.
+    """
+
+    landsat8 = ee.ImageCollection(
+        "LANDSAT/LC08/C02/T1_L2"
     )
+
+    landsat9 = ee.ImageCollection(
+        "LANDSAT/LC09/C02/T1_L2"
+    )
+
+    collection = (
+        landsat8.merge(landsat9)
+        .filterBounds(aoi_geometry)
+        .filterDate(
+            str(start_date),
+            str(end_date + timedelta(days=1))
+        )
+        .filter(
+            ee.Filter.eq("PROCESSING_LEVEL", "L2SP")
+        )
+    )
+
+    image_count = collection.size().getInfo()
+
+    if image_count == 0:
+        return None, 0
+
+    def calculate_lst(image):
+
+        qa = image.select("QA_PIXEL")
+
+        clear = (
+            qa.bitwiseAnd(1 << 0).eq(0)
+            .And(qa.bitwiseAnd(1 << 1).eq(0))
+            .And(qa.bitwiseAnd(1 << 2).eq(0))
+            .And(qa.bitwiseAnd(1 << 3).eq(0))
+            .And(qa.bitwiseAnd(1 << 4).eq(0))
+            .And(qa.bitwiseAnd(1 << 5).eq(0))
+        )
+
+        lst = (
+            image.select("ST_B10")
+            .multiply(0.00341802)
+            .add(149.0)
+            .subtract(273.15)
+            .rename("LST")
+        )
+
+        return lst.updateMask(clear)
+
+    lst_collection = collection.map(calculate_lst)
+
+    lst_image = lst_collection.median().clip(aoi_geometry)
+
+    return lst_image, image_count
+
+
+def get_noaa_sst(
+    aoi_geometry,
+    start_date,
+    end_date
+):
+
+    """
+    Retrieve NOAA sea surface temperature.
+    Output temperature in Celsius.
+    """
+
+    collection = (
+        ee.ImageCollection("NOAA/CDR/OISST/V2_1")
+        .filterBounds(aoi_geometry)
+        .filterDate(
+            str(start_date),
+            str(end_date + timedelta(days=1))
+        )
+        .select("sst")
+    )
+
+    image_count = collection.size().getInfo()
+
+    if image_count == 0:
+        return None, 0
+
+    sst_image = (
+        collection.mean()
+        .multiply(0.01)
+        .rename("SST")
+        .clip(aoi_geometry)
+    )
+
+    return sst_image, image_count
 
 
 
@@ -612,7 +696,7 @@ def render_other_investigation():
         "MNDWI",
         "NDTI",
         "NDCI",
-        "CHL",
+        "LST",
         "SST"
     ],
     default=["RGB"],
@@ -664,6 +748,18 @@ def render_other_investigation():
         "min": -1,
         "max": 1,
         "palette": ["blue", "yellow", "red"]
+    },
+
+    "LST": {
+        "min": 15,
+        "max": 45,
+        "palette": ["blue", "cyan", "green", "yellow", "orange", "red"]
+    },
+
+    "SST": {
+        "min": 15,
+        "max": 35,
+        "palette": ["darkblue", "blue", "cyan", "yellow", "orange", "red"]
     }
 }
 
