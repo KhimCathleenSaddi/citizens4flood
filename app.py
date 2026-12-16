@@ -400,6 +400,20 @@ def calculate_satellite_indices(image):
         "NDTI": ndti,
         "NDCI": ndci
     }
+        selected_layers = st.multiselect(
+        "Select satellite layers",
+        options=[
+            "RGB",
+            "NDVI",
+            "NDWI",
+            "MNDWI",
+            "NDTI",
+            "NDCI"
+        ],
+        default=["RGB"],
+        help="Select multiple layers for visual comparison."
+    )
+
 
 
 def render_other_investigation():
@@ -582,6 +596,7 @@ def render_other_investigation():
         value=20,
         step=5
     )
+
 
     # Layer selection
     selected_layers = st.multiselect(
@@ -1040,10 +1055,6 @@ def main() -> None:
 
     elif investigation == "Others":
 
-        st.header("🔎 Other Investigations")
-
-        st.write("Let's start the investigation")
-        
         render_other_investigation()
 
 
