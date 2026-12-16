@@ -361,6 +361,47 @@ def get_sentinel2_image(
 
     return image, image_count
 
+
+def calculate_satellite_indices(image):
+
+    # Sentinel-2 reflectance bands
+    blue = image.select("B2")
+    green = image.select("B3")
+    red = image.select("B4")
+    red_edge = image.select("B5")
+    nir = image.select("B8")
+    swir = image.select("B11")
+
+    ndvi = image.normalizedDifference(
+        ["B8", "B4"]
+    ).rename("NDVI")
+
+    ndwi = image.normalizedDifference(
+        ["B3", "B8"]
+    ).rename("NDWI")
+
+    mndwi = image.normalizedDifference(
+        ["B3", "B11"]
+    ).rename("MNDWI")
+
+    ndti = image.normalizedDifference(
+        ["B4", "B3"]
+    ).rename("NDTI")
+
+    ndci = image.normalizedDifference(
+        ["B5", "B4"]
+    ).rename("NDCI")
+
+    return {
+        "RGB": image,
+        "NDVI": ndvi,
+        "NDWI": ndwi,
+        "MNDWI": mndwi,
+        "NDTI": ndti,
+        "NDCI": ndci
+    }
+
+
 def render_other_investigation():
 
     st.header("🔎 Other Investigations")
@@ -544,11 +585,20 @@ def render_other_investigation():
 
     # Layer selection
     selected_layers = st.multiselect(
-        "Select satellite layers",
-        options=["RGB", "NDVI"],
-        default=["RGB"],
-        help="Select one or multiple satellite products."
-    )
+    "Select satellite layers",
+    options=[
+        "RGB",
+        "NDVI",
+        "NDWI",
+        "MNDWI",
+        "NDTI",
+        "NDCI",
+        "CHL",
+        "SST"
+    ],
+    default=["RGB"],
+    help="Select multiple layers for visual comparison."
+)
 
     st.caption(
         "RGB: natural color imagery | "
@@ -558,6 +608,46 @@ def render_other_investigation():
     # ==============================================
     # MAP GENERATION
     # ==============================================
+
+    SATELLITE_VIS = {
+
+    "RGB": {
+        "bands": ["B4", "B3", "B2"],
+        "min": 0,
+        "max": 3000
+    },
+
+    "NDVI": {
+        "min": -1,
+        "max": 1,
+        "palette": ["brown", "yellow", "green"]
+    },
+
+    "NDWI": {
+        "min": -1,
+        "max": 1,
+        "palette": ["brown", "white", "blue"]
+    },
+
+    "MNDWI": {
+        "min": -1,
+        "max": 1,
+        "palette": ["brown", "white", "blue"]
+    },
+
+    "NDTI": {
+        "min": -1,
+        "max": 1,
+        "palette": ["blue", "white", "red"]
+    },
+
+    "NDCI": {
+        "min": -1,
+        "max": 1,
+        "palette": ["blue", "yellow", "red"]
+    }
+}
+
     
     # ==============================================
     # SATELLITE PREVIEW TEST
@@ -676,62 +766,27 @@ def render_other_investigation():
                     tiles="OpenStreetMap"
                 )
 
+                    
                 # -----------------------------------
-                # RGB Layer
+                # SENTINEL Bands and Indices
                 # -----------------------------------
-
-                if "RGB" in selected_layers:
-
-                    rgb_vis = {
-                        "bands": ["B4", "B3", "B2"],
-                        "min": 0,
-                        "max": 3000,
-                        "gamma": 1.2
-                    }
-
-                    rgb_map = image.getMapId(rgb_vis)
-
-                    folium.TileLayer(
-                        tiles=rgb_map["tile_fetcher"].url_format,
-                        attr="Google Earth Engine / Copernicus",
-                        name="Sentinel-2 RGB",
-                        overlay=True,
-                        control=True,
-                        show=True
-                    ).add_to(map_view)
-
-                # -----------------------------------
-                # NDVI Layer
-                # -----------------------------------
-
-                if "NDVI" in selected_layers:
-
-                    ndvi = image.normalizedDifference(
-                        ["B8", "B4"]
-                    ).rename("NDVI")
-
-                    ndvi_vis = {
-                        "min": -1,
-                        "max": 1,
-                        "palette": [
-                            "blue",
-                            "white",
-                            "yellow",
-                            "green",
-                            "darkgreen"
-                        ]
-                    }
-
-                    ndvi_map = ndvi.getMapId(ndvi_vis)
-
-                    folium.TileLayer(
-                        tiles=ndvi_map["tile_fetcher"].url_format,
-                        attr="Google Earth Engine / Copernicus",
-                        name="Sentinel-2 NDVI",
-                        overlay=True,
-                        control=True,
-                        show=("RGB" not in selected_layers)
-                    ).add_to(map_view)
+                    
+                    satellite_indices = calculate_satellite_indices(image)
+                    
+                    for layer_name in selected_layers:
+                        if layer_name not in satellite_indices:
+                            continue
+                            layer_image = satellite_indices[layer_name]
+                            visualization = SATELLITE_VIS[layer_name]
+                            map_id = layer_image.getMapId(visualization)
+                            folium.TileLayer(
+                                tiles=map_id["tile_fetcher"].url_format,
+                                attr="Google Earth Engine",
+                                name=layer_name,
+                                overlay=True,
+                                control=True,
+                                show=(layer_name == selected_layers[0])
+                            ).add_to(map_view)
 
                 # -----------------------------------
                 # AOI boundary
@@ -790,6 +845,7 @@ def render_other_investigation():
                 st.error(
                     f"Satellite query failed: {error}"
                 )
+
 
 def prepare_satellite_visualization(image):
 
